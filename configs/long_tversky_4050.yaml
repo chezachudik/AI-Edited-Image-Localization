@@ -1,0 +1,20 @@
+# Longer run with a loss closer to the metric (review findings, Dec 2026):
+# - Dice on crops with no edited pixels pushed every probability down (best threshold fell to 0.1),
+#   so region losses now skip those crops; BCE still sees every crop.
+# - Tversky alpha 1/3, beta 2/3 matches 0.5*IoU + 0.5*Recall to first order (a miss costs twice a false alarm).
+# - 25 epochs instead of 10: the score was still rising at epoch 10.
+# About 11 min per epoch on battery, less when plugged in; plus 5 validations of ~5-8 min.
+base: dual_stream_4050.yaml
+
+loss:
+  dice: 0.0
+  tversky: 1.0
+  tversky_alpha: 0.33
+  tversky_beta: 0.67
+  region_positive_only: true
+
+train:
+  epochs: 25
+  num_workers: 4          # page file is now 16 GB (was ~7 GB free when 8 workers crashed)
+  val_every: 5
+  amp_dtype: bfloat16     # float16 overflowed at epoch 16 and turned decoder BatchNorm stats into NaN

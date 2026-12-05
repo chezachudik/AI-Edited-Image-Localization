@@ -1,0 +1,11 @@
+# Data-size experiment: the final dual_stream setup trained on only 10 of the 4,500 training photos.
+# Same model, crops and held-out photos; only the amount of data changes.
+# 10 photos x 4 crops = 5 steps per epoch, so 600 epochs = 3,000 steps: each photo is seen as
+# ~2,400 crops (vs 40 in the full run), long enough to fit them completely.
+base: dual_stream_4050.yaml
+
+train:
+  max_images: 10
+  epochs: 600
+  warmup_epochs: 20
+  val_every: 200

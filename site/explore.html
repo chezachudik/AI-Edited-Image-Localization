@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Try the Detector</title>
+<link rel="stylesheet" href="style.css">
+<style>
+  .pick { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
+  .pick input { font: inherit; font-size: 14px; padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px;
+    background: var(--surface); color: var(--ink); width: 130px; }
+  .pick .count { color: var(--ink-3); font-size: 14px; margin-left: auto; }
+  .thumbs { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 8px; }
+  .thumb { border: 2px solid transparent; border-radius: 10px; padding: 0; background: var(--line); cursor: pointer;
+    overflow: hidden; position: relative; aspect-ratio: 4 / 3; }
+  .thumb img { width: 100%; height: 100%; object-fit: cover; }
+  .thumb span { position: absolute; left: 4px; bottom: 4px; font: 600 11px var(--mono); background: rgba(0,0,0,.6);
+    color: #fff; padding: 1px 5px; border-radius: 5px; }
+  .thumb.sel { border-color: var(--accent); }
+  .thumb:hover { border-color: var(--ink-3); }
+  .pager { display: flex; gap: 8px; align-items: center; justify-content: center; margin-top: 12px; font-size: 14px; color: var(--ink-2); }
+  #steps { display: grid; gap: 16px; margin-top: 22px; }
+  .loading { padding: 40px; text-align: center; color: var(--ink-2); }
+  .slider { display: flex; align-items: center; gap: 12px; margin: 8px 0 12px; flex-wrap: wrap; }
+  .slider input { flex: 1; min-width: 200px; accent-color: var(--accent); }
+  .slider b { font: 600 22px var(--sans); font-variant-numeric: tabular-nums; min-width: 60px; }
+  .ramp { height: 10px; border-radius: 5px; margin: 6px 0 2px; }
+  .ramp-l { display: flex; justify-content: space-between; font-size: 12px; color: var(--ink-3); }
+</style>
+</head>
+<body>
+<header class="top"><div class="in">
+  <a class="brand" href="index.html">Finding the Edit</a>
+  <nav><a href="index.html">About</a><a href="explore.html" aria-current="page">Try it</a><a href="training.html">Training</a></nav>
+</div></header>
+
+<main class="wrap">
+  <h1 class="page">Try the detector</h1>
+  <p class="sub">Pick a photo. The model runs on it right now, on this computer, and every step from the raw photo to the
+  final mask is shown below with its numbers. Held-out photos come with the true answer, so you can see how close it gets.</p>
+
+  <section class="card">
+    <div class="pick">
+      <button class="btn on" data-set="test">Test photos</button>
+      <button class="btn" data-set="val">Held-out photos (with answers)</button>
+      <input id="q" placeholder="Find id…" inputmode="numeric" aria-label="Find a photo by id">
+      <button class="btn" id="random">Random photo</button>
+      <span class="count" id="count"></span>
+    </div>
+    <div class="thumbs" id="thumbs"></div>
+    <div class="pager"><button class="btn" id="prev">Previous</button><span id="page"></span><button class="btn" id="next">Next</button></div>
+  </section>
+
+  <div id="steps"><div class="card loading">Choose a photo above to start.</div></div>
+</main>
+<script src="common.js"></script>
+<script src="explore.js"></script>
+</body>
+</html>

@@ -1,0 +1,9 @@
+# RGB + forensic noise stream (SRM + Bayar), edge loss and image-level gate.
+base: base.yaml
+
+model:
+  noise_stream: true
+  edge_head: true
+
+loss:
+  edge: 0.5

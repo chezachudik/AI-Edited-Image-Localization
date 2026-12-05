@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Finding the Edit</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top"><div class="in">
+  <a class="brand" href="index.html">Finding the Edit</a>
+  <nav><a href="index.html" aria-current="page">About</a><a href="explore.html">Try it</a><a href="training.html">Training</a></nav>
+</div></header>
+
+<main class="wrap">
+<article class="prose">
+  <h1>Which pixels did the AI paint?</h1>
+  <p class="lede">A project on finding AI-edited regions in photos. You give it a picture, it gives back a mask of the part that was changed.</p>
+
+  <p>Image editing tools can now take a real photo, erase something, and fill the hole with
+  new content that looks believable. A person, a car, a sign, or just a piece of a wall. The
+  rest of the photo stays untouched. Our job in this project was to point at the exact pixels
+  that were filled in.</p>
+
+  <p>So this is not a "real or fake?" question about the whole image. Every photo here is partly
+  real. The answer we need is a black-and-white map the same size as the photo, with white where
+  the edit is.</p>
+
+  <h2>The data</h2>
+  <p>We got 5,000 training photos with their answer masks, and 500 test photos without them. A few
+  things stood out when we looked at the data first:</p>
+  <ul>
+    <li><strong>Every training photo is edited.</strong> Not one of the 5,000 masks is empty. That changed
+    our plan: there is no point in a model that sometimes says "nothing here".</li>
+    <li><strong>Edits are usually small.</strong> In half of the photos less than 4.8% of the pixels are edited,
+    and in one photo out of ten it is under 0.6%. That's a few thousand pixels in a 5-megapixel photo.</li>
+    <li><strong>Photos are big.</strong> Many are 1600×1200 or larger, up to 2592×1944. Shrinking them would blur
+    away exactly the details we need, so the model works on the photo at full size, in pieces.</li>
+  </ul>
+  <p>The masks come as run-length strings (start, length, start, length…) counted down the columns,
+  starting at 1. Getting this order wrong would quietly turn every mask into noise, so it was the
+  first thing we tested.</p>
+
+  <h2>How a computer can spot the edit</h2>
+  <p>An edited region can look perfect to us and still be different in ways a network can learn:</p>
+  <ul>
+    <li><strong>The content.</strong> Shadows that don't quite match, textures that repeat, object edges that
+    are too smooth. This is what a normal image network is good at, so we use one: a ConvNeXt-Tiny
+    pretrained on ImageNet.</li>
+    <li><strong>The noise.</strong> Every camera leaves a faint grain in its photos. A generator paints new
+    pixels with its own, different grain. We remove the picture itself with a few fixed high-pass filters
+    (the SRM filters from steganalysis) plus one learnable filter, and let a second small branch look only at
+    what is left.</li>
+  </ul>
+  <p>Both branches are merged and a U-Net style decoder turns them back into a full-size map, where every
+  pixel gets a number between 0 and 1: how sure the model is that this pixel was painted by AI. Two small
+  extra outputs help during training: one learns the outline of the edit, one learns whether the
+  photo is edited at all.</p>
+
+  <h2>From numbers to a mask</h2>
+  <p>To make the final mask we:</p>
+  <ol>
+    <li>cut big photos into 1024-pixel tiles that overlap by 128 pixels, so nothing is lost at the borders;</li>
+    <li>run every tile three times: as is, flipped left to right, and flipped upside down, then average the three answers;</li>
+    <li>keep every pixel whose value is at least the threshold. The threshold isn't guessed: we tried many values on
+    500 photos the model never trained on and kept the best one, which turned out to be 0.1;</li>
+    <li>if nothing is left, keep the strongest spot anyway, because an empty answer always scores zero here.</li>
+  </ol>
+
+  <h2>How it is scored, and how we did</h2>
+  <p>For each photo two things are measured. <strong>IoU</strong> asks how well our mask and the true mask overlap
+  (overlap divided by both together). <strong>Recall</strong> asks what share of the true edit we found. Both are
+  averaged over all photos and combined into one score.</p>
+  <p>On our 500 held-out photos the model reaches <strong>0.973</strong>. Training took ten
+  passes over the data on a laptop GPU, about eleven minutes each.</p>
+  <p class="note">The test photos have no answers, so for them the page can only show what the model predicts. The
+  held-out photos do have answers, and there you can see the real score for each one.</p>
+
+  <h2>Look around</h2>
+  <p><a href="explore.html">Try it</a> lets you pick any test or held-out photo and walks through every step above
+  with the real numbers, including a slider for the threshold. <a href="training.html">Training</a> shows how the
+  model learned, epoch by epoch, and how we picked the threshold.</p>
+
+  
+</article>
+</main>
+</body>
+</html>

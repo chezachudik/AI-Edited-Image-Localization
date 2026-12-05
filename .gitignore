@@ -1,0 +1,33 @@
+# Data and large files
+data/**
+!data/**/
+!data/**/.gitkeep
+checkpoints/*
+!checkpoints/.gitkeep
+outputs/*
+!outputs/.gitkeep
+*.pth
+*.pt
+*.zip
+
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+venv/
+.ipynb_checkpoints/
+
+# Editors / OS
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store
+
+# Local tool settings
+.claude/
+
+backups/
+.venv-report/
+notebooks/report.ipynb
+report/

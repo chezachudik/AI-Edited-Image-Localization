@@ -1,0 +1,95 @@
+# Shared defaults. Other configs set `base: base.yaml` and override only what changes.
+# Paths under `data` are relative to the --data folder passed on the command line.
+
+seed: 42
+
+data:
+  train_images: train/images      # dataset layout: train/images, train.csv, test/images
+  train_csv: train.csv
+  test_images: test/images
+  test_csv: test.csv              # submission template: ID, annotation, height, width, Usage
+  id_col: ID                      # image id = file name without extension (e.g. 000001)
+  rle_col: annotation             # RLE string; empty means no edited pixels
+  rle_start: 1                    # package README: "column-major 1-based RLE"
+  rle_order: F                    # F = column-major (top-to-bottom first)
+  splits: splits/splits.csv       # relative to the repo root, committed to git
+  val_frac: 0.1
+
+aug:
+  downscale_prob: 0.0             # shrink the whole photo first (mimics web-resized photos)
+  downscale_range: [0.35, 0.9]
+  flip: true
+  rot90: true
+  jpeg_prob: 0.0                  # JPEG recompression; can erase forensic traces, test as an ablation
+  jpeg_quality: [75, 95]
+  blur_prob: 0.0
+  blur_sigma: [0.3, 1.0]
+
+model:
+  encoder: convnext_tiny          # resnet34 | resnet50 | convnext_tiny | convnext_small
+  pretrained: true                # ImageNet weights for training only; inference never downloads
+  decoder_channels: [256, 128, 64]
+  noise_stream: false
+  noise_channels: [32, 64]        # noise features fused at 1/4 and 1/8 resolution
+  edge_head: false
+  cls_head: true
+
+loss:
+  bce: 1.0
+  dice: 1.0
+  lovasz: 0.0
+  tversky: 0.0
+  tversky_alpha: 0.3              # weight of false positives
+  tversky_beta: 0.7               # weight of false negatives (> alpha favours recall)
+  edge: 0.0
+  cls: 0.2
+  region_positive_only: false   # true: dice/tversky/lovasz only on crops that contain edited pixels
+
+train:
+  crop: 512
+  pos_crop_prob: 0.5              # share of crops forced to contain edited pixels
+  batch_size: 8                   # crops per optimizer step
+  crops_per_image: 1              # crops cut from each decoded image; an epoch sees len(train) x this many crops
+  epochs: 40
+  lr: 3.0e-4
+  encoder_lr: 1.0e-4
+  weight_decay: 1.0e-4
+  warmup_epochs: 1
+  ema_decay: 0.999
+  amp: true
+  amp_dtype: float16              # bfloat16 has float32's range (no overflow) on GPUs that support it
+  num_workers: 2
+  grad_clip: 1.0
+  val_every: 2                    # full-resolution validation of 500 large images is slow; always runs on the last epoch
+
+infer:
+  tile: 1024                      # images larger than this are predicted in overlapping tiles
+  overlap: 128
+  tta: true                       # average over horizontal and vertical flips
+  threshold: 0.5                  # tuned by src/tune.py
+  gate: 0.0                       # off: EDA found every training image edited, so an empty mask always scores 0
+  min_area: 0                     # connected components smaller than this are removed
+  dilate: 0                       # dilation iterations after thresholding
+  empty_fallback: 0.5             # if nothing passes the threshold, keep pixels >= 0.5 x the peak probability
+
+tune:                             # grids searched by src/tune.py on validation
+  thresholds: [0.1, 0.15, 0.2, 0.25, 0.3, 0.4, 0.5]   # first run: best was 0.3, the lowest then searched
+  gates: [0.0]                    # no clean images in this dataset; add values only if that changes
+  min_areas: [0, 64, 256, 1024]
+
+refiner:                          # src/edge_refiner.py (settings from virg1n/AI-Edited-Image-Localization)
+  crop: 256
+  per_image: 8                    # crops cut around true edges per decoded photo
+  images_per_batch: 2             # 2 x 8 crops; his 4 x 8 ran out of memory on the 6 GB RTX 4050
+  train_band: 4                   # loss weight 1 within this many px of the true edge, 0.05 elsewhere
+  width: 32                       # his final used 48; 48 at 16 crops needs 6.4 GB on this 6 GB card
+  epochs: 8                       # his 20 would take ~10 h here (31 min per epoch)
+  lr: 2.0e-3
+  num_workers: 5
+  thresholds: [0.3, 0.4, 0.5]     # eval grid on held-out base probabilities
+  bands: [2, 4, 6]
+  mixes: [0.5, 1.0]
+
+metric:
+  w_iou: 0.7                      # competition formula 0.7*IoU + 0.3*Recall (was assumed 0.5/0.5 until Dec 4)
+  w_recall: 0.3

@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How It Was Trained</title>
+<link rel="stylesheet" href="style.css">
+<style>
+  .sec { display: grid; gap: 16px; margin-bottom: 16px; }
+  .losses dt { font-weight: 600; margin-top: 8px; }
+  .losses dd { margin: 0 0 4px; color: var(--ink-2); font-size: 14.5px; }
+  details summary { cursor: pointer; color: var(--ink-2); font-size: 14px; margin-top: 10px; }
+</style>
+</head>
+<body>
+<header class="top"><div class="in">
+  <a class="brand" href="index.html">Finding the Edit</a>
+  <nav><a href="index.html">About</a><a href="explore.html">Try it</a><a href="training.html" aria-current="page">Training</a></nav>
+</div></header>
+
+<main class="wrap">
+  <h1 class="page">How it was trained</h1>
+  <p class="sub">Everything on this page is read from the files the training run left behind: the per-epoch log, the
+  threshold search and the config. Hover over a chart to see the exact values.</p>
+  <div id="root" class="sec"><div class="card loading" style="padding:40px;text-align:center;color:var(--ink-2)">Loading the training log…</div></div>
+</main>
+<script src="common.js"></script>
+<script>
+const card = (title, why, body) => `<section class="card"><h2>${title}</h2><p class="why">${why}</p>${body}</section>`;
+// "Only 10 photos" experiment: filled in once outputs/datasize_10 exists.
+function smallCard(S, full, fullTuned) {
+  const v = S.log.filter((r) => r.score != null);
+  if (!v.length) return card("What if we only had 10 photos?", "This experiment hasn't finished yet. Reload the page once it has.", "");
+  const end = v[v.length - 1], first = S.log[0], lastLoss = S.log[S.log.length - 1].loss;
+  const floor = 0.5546;  // 'mark the whole photo' on the same 500 held-out photos
+  const c = S.compare || [];
+  return card("What if we only had 10 photos?", `We trained the exact same model again, on just 10 of the 4,500 training photos, for ${fmt.num(S.log.length * 5)} steps (we stopped it early; the training loss had already fallen from ${first.loss.toFixed(2)} to ${lastLoss.toFixed(2)}). Each of the 10 photos was seen hundreds of times, so the model knew them well. Then we tested both models on the same 500 held-out photos.`,
+    `<div class="stats">${[
+      stat("trained on 4,500 photos", fmt.f(full.score)), stat("trained on 10 photos", fmt.f(end.score)),
+      stat("mark the whole photo (no model)", fmt.f(floor)),
+      ...(S.tuned ? [stat("10 photos, best threshold", `${fmt.f(S.tuned.score)} at ${S.tuned.threshold}`), stat("4,500 photos, best threshold", `${fmt.f(fullTuned.score)} at ${fullTuned.threshold}`)] : []),
+    ].join("")}</div>
+    <p class="cap">Scores at threshold 0.5 without flips, the way both runs were checked during training${S.tuned ? "; the best-threshold scores use flips, like the real submission" : ""}.</p>
+    <h3>Held-out score while training on 10 photos</h3><div id="smallVal"></div>
+    ${c.length ? `<h3>The same held-out photos, side by side</h3><div class="pic"><img src="/api/figure?name=datasize" alt="4,500-photo model vs 10-photo model" loading="lazy"></div>
+    <p class="cap">Green: the true edit. Orange: what each model marks, both with the submission settings (threshold 0.1, flips). These five photos are easier than average for the 10-photo model; over all 500 its score is the one above.</p>` : ""}`);
+}
+
+const legend = (items) => `<div class="legend">${items.map(([n, c]) => `<span><i style="background:${c}"></i>${n}</span>`).join("")}</div>`;
+
+fetch("/api/training").then((r) => r.json()).then((T) => {
+  const cfg = T.run_config, tr = cfg.train, log = T.log, eda = T.eda, inf = T.final_config.infer;
+  const vals = log.filter((r) => r.score != null);
+  const plain = log.filter((r) => r.score == null).map((r) => r.seconds).sort((a, b) => a - b);
+  const typical = plain[Math.floor(plain.length / 2)];
+  const last = vals[vals.length - 1], tuned = T.tuned;
+  const nTrain = 4500, crops = nTrain * tr.crops_per_image;
+
+  document.getElementById("root").innerHTML = [
+    card("The setup", "One run on a laptop with a 6 GB RTX 4050. The settings below come straight from the saved config.",
+      `<div class="stats">${[
+        stat("training photos", fmt.num(nTrain)), stat("held-out photos", "500"),
+        stat("backbone", cfg.model.encoder.replace("_", "-")), stat("noise branch", cfg.model.noise_stream ? "SRM + Bayar" : "off"),
+        stat("crop size", tr.crop + " px"), stat("crops per photo", tr.crops_per_image), stat("crops per epoch", fmt.num(crops)),
+        stat("batch size", tr.batch_size), stat("epochs", tr.epochs), stat("typical epoch", Math.round(typical / 60) + " min"),
+        stat("learning rate (decoder)", tr.lr), stat("learning rate (backbone)", tr.encoder_lr),
+        stat("weight averaging (EMA)", tr.ema_decay), stat("crops forced to hit the edit", fmt.pct(tr.pos_crop_prob, 0)),
+      ].join("")}</div>
+      <p class="cap">Every epoch, each photo is decoded once and ${tr.crops_per_image} random ${tr.crop}×${tr.crop} crops are cut from it, flipped and rotated at random.
+      Half of the crops are forced to contain part of the edit, because edits are often tiny and a random crop would mostly miss them.
+      The backbone learns at a third of the decoder's rate, so its ImageNet knowledge isn't thrown away early on.</p>`),
+
+    card("The training loss, epoch by epoch", "The loss is what the network tries to push down. It is a sum of five parts, each weighted. Lower is better. Most of the learning happens in the first three epochs.",
+      `${legend([["total", "var(--s1)"], ["BCE", "var(--s2)"], ["Dice", "var(--s3)"], ["edge", "var(--s4)"], ["edited?", "var(--s5)"]])}<div id="loss"></div>
+      <dl class="losses">
+        <dt>BCE (weight ${cfg.loss.bce})</dt><dd>Is each single pixel right? The basic per-pixel loss.</dd>
+        <dt>Dice (weight ${cfg.loss.dice})</dt><dd>Does the predicted region overlap the true one? Close to the IoU used for grading, and it doesn't let a tiny edit get lost among millions of real pixels.</dd>
+        <dt>edge (weight ${cfg.loss.edge})</dt><dd>A side output that learns only the outline of the edit, which sharpens the borders.</dd>
+        <dt>edited? (weight ${cfg.loss.cls})</dt><dd>A side output that answers "is there an edit in this crop at all?"</dd>
+      </dl>`),
+
+    card("Score on the held-out photos", `Every ${tr.val_every} epochs the model was run on the 500 held-out photos it never trains on, with threshold 0.5 and no flips. The best checkpoint was kept. It kept improving until the end, but slowly: ${fmt.f(vals[vals.length - 2].score)} → ${fmt.f(last.score)} over the last two epochs.`,
+      `${legend([["score", "var(--s1)"], ["IoU", "var(--s2)"], ["Recall", "var(--s3)"]])}<div id="val"></div>`),
+
+    card("Picking the threshold", `With training done, we ran the final model with flips on the held-out photos once, kept all pixel scores, and tried every threshold. Lower thresholds keep more pixels, which helps Recall more than it hurts IoU here. The best was <b>${tuned.threshold}</b>, scoring <b>${fmt.f(tuned.score, 4)}</b>, against ${fmt.f(T.first_tune.score, 4)} at ${T.first_tune.threshold} in our first, coarser search. Removing small specks (min area 64 px) made no real difference.`,
+      `${legend([["min area 0 (keep everything)", "var(--s1)"], ["min area 64 (drop specks under 64 px)", "var(--s2)"]])}<div id="thr"></div>
+      <details><summary>All tried settings</summary><table class="t" id="grid"></table></details>`),
+
+    card("What the data looks like", "Before training we checked every one of the 5,000 masks. Edits are mostly small, and many photos have more than one edited region.",
+      `<div class="stats">${Object.entries(eda.edited_area_share_quantiles).map(([q, v]) => stat(`${q.slice(1)}% of photos have an edit smaller than`, fmt.pct(v, 1))).join("")}
+        ${stat("photos with no edit", fmt.num(Math.round(eda.empty_mask_share * eda.images)))}</div>
+      <div class="grid2" style="margin-top:14px"><div><h3>Separate edited regions per photo</h3><div id="comp"></div></div>
+      <div><h3>Most common photo sizes</h3><div id="sizes"></div></div></div>`),
+
+    smallCard(T.small, last, tuned),
+
+    card("Some held-out predictions", "Photos the model never saw in training, with the true edit and the prediction.",
+      `<div class="pic"><img src="/api/figure?name=val" alt="validation predictions" loading="lazy"></div>`),
+  ].join("");
+
+  const ep = (k) => log.map((r) => [r.epoch, r[k]]);
+  lineChart(document.getElementById("loss"), {
+    series: [["total", "loss", "var(--s1)"], ["BCE", "bce", "var(--s2)"], ["Dice", "dice", "var(--s3)"], ["edge", "edge", "var(--s4)"], ["edited?", "cls", "var(--s5)"]]
+      .map(([name, k, color]) => ({ name, color, points: ep(k) })),
+    xLabel: "epoch", labels: false, yMin: 0, yFmt: (v, exact) => (exact ? v.toFixed(4) : v.toFixed(1)),
+  });
+  lineChart(document.getElementById("val"), {
+    series: [["score", "score", "var(--s1)"], ["IoU", "miou", "var(--s2)"], ["Recall", "mrecall", "var(--s3)"]]
+      .map(([name, k, color]) => ({ name, color, dots: true, points: vals.map((r) => [r.epoch, r[k]]) })),
+    xLabel: "epoch", yFmt: (v, exact) => v.toFixed(exact ? 4 : 2),
+  });
+  const g = tuned.grid;
+  lineChart(document.getElementById("thr"), {
+    series: [[0, "var(--s1)"], [64, "var(--s2)"]].map(([a, color]) => ({
+      name: `min area ${a}`, color, dots: true,
+      points: g.filter((r) => r.min_area === a).map((r) => [r.threshold, r.score]).sort((x, y) => x[0] - y[0]),
+    })),
+    xLabel: "threshold", labels: false, xFmt: (v) => v.toFixed(2), yFmt: (v, exact) => v.toFixed(exact ? 5 : 3),
+  });
+  const sv = T.small.log.filter((r) => r.score != null);
+  if (sv.length) lineChart(document.getElementById("smallVal"), {
+    series: [
+      { name: "10 photos", color: "var(--s2)", dots: true, points: sv.map((r) => [r.epoch * 5, r.score]) },
+      { name: "4,500 photos (final)", color: "var(--s1)", points: [[sv[0].epoch * 5, last.score], [sv[sv.length - 1].epoch * 5, last.score]] },
+      { name: "no model", color: "var(--ink-3)", points: [[sv[0].epoch * 5, 0.5546], [sv[sv.length - 1].epoch * 5, 0.5546]] },
+    ],
+    xLabel: "training steps", yMin: 0.5, yMax: 1, yFmt: (v, exact) => v.toFixed(exact ? 4 : 1),
+  });
+  const best = Math.max(...g.map((r) => r.score));
+  document.getElementById("grid").innerHTML = `<tr><th>threshold</th><th>min area</th><th>score</th></tr>` +
+    [...g].sort((a, b) => b.score - a.score).map((r) => `<tr class="${r.score === best ? "best" : ""}"><td>${r.threshold}</td><td>${r.min_area}</td><td>${r.score.toFixed(5)}</td></tr>`).join("");
+  const comp = eda["components_per_edited_image (capped at 10)"];
+  barChart(document.getElementById("comp"), {
+    bars: Object.entries(comp).map(([k, v]) => ({ label: k === "10" ? "10+" : k, value: v, note: `${k === "10" ? "10 or more" : k} region${k === "1" ? "" : "s"}` })),
+    yFmt: (v, exact) => (exact ? fmt.num(v) + " photos" : fmt.num(v)), xLabel: "regions", width: 380, height: 240,
+  });
+  barChart(document.getElementById("sizes"), {
+    bars: Object.entries(eda.top_image_sizes).map(([k, v]) => ({ label: k.split("x")[0], value: v, note: k })),
+    color: "var(--s3)", yFmt: (v, exact) => (exact ? fmt.num(v) + " photos" : fmt.num(v)), xLabel: "width (hover for full size)", width: 380, height: 240,
+  });
+}).catch((e) => {
+  document.getElementById("root").innerHTML = `<div class="card">Can't load the training files (${e.message}). Start the server with <code>python -m scripts.serve_site --data &lt;dataset&gt;</code>.</div>`;
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,2 @@
+# Final recipe. Fill in from the best ablation before the last training run.
+base: dual_stream.yaml

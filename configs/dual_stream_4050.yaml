@@ -1,0 +1,10 @@
+# dual_stream on a 6 GB RTX 4050 laptop with ~7 GB of free Windows commit memory.
+# ConvNeXt-T, batch 8 at 512 (~4 GB GPU, ~28 crops/s). Eight loader workers exhausted the page file
+# (WinError 1455), so 3 workers each cut 4 crops per decoded image. One epoch = 4500 x 4 = 18k crops (~11 min).
+base: dual_stream.yaml
+
+train:
+  batch_size: 8
+  crops_per_image: 4
+  num_workers: 3
+  epochs: 10

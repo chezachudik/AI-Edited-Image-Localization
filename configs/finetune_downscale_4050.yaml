@@ -1,0 +1,15 @@
+# Fine-tune of the 25-epoch Tversky model (held-out 0.9764) with one change: random downscaling.
+# Held-out photos under 1 MP with no JPEG grid score 0.93 (37% of lost points); shrinking training
+# photos teaches the model to work without the camera grain and 8x8 grid that resizing removes.
+# Run with --init outputs/run_long_tversky/best.pth. 5 epochs at ~1/10 the learning rate, ~1 h + 1 validation.
+base: long_tversky_4050.yaml
+
+aug:
+  downscale_prob: 0.5
+  downscale_range: [0.35, 0.9]
+
+train:
+  epochs: 5
+  lr: 3.0e-5
+  encoder_lr: 1.0e-5
+  warmup_epochs: 0

@@ -1,0 +1,9 @@
+# Baseline: RGB-only U-Net with a ResNet-34 encoder and no image-level head.
+base: base.yaml
+
+model:
+  encoder: resnet34
+  cls_head: false
+
+loss:
+  cls: 0.0
